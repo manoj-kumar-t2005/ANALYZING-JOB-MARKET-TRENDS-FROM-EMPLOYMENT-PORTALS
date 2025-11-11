@@ -1,0 +1,193 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+import warnings
+warnings.filterwarnings('ignore')
+
+class JobMarketAnalyzer:
+    def _init_(self):
+        self.data = None
+        self.trend_results = {}
+        
+    def generate_sample_data(self, size=1000):
+        """Generate sample employment data for demonstration"""
+        np.random.seed(42)
+        
+        job_titles = ['Software Engineer', 'Data Scientist', 'Product Manager', 
+                     'Marketing Specialist', 'Sales Representative', 'HR Manager',
+                     'Financial Analyst', 'UX Designer', 'DevOps Engineer']
+        
+        industries = ['Technology', 'Finance', 'Healthcare', 'Retail', 'Manufacturing', 'Education']
+        
+        locations = ['New York', 'San Francisco', 'Austin', 'Chicago', 'Boston', 'Remote']
+        
+        data = {
+            'job_title': np.random.choice(job_titles, size),
+            'industry': np.random.choice(industries, size),
+            'location': np.random.choice(locations, size),
+            'salary': np.random.normal(85000, 25000, size).astype(int),
+            'experience_required': np.random.randint(0, 10, size),
+            'job_post_date': pd.date_range('2020-01-01', periods=size, freq='D'),
+            'company_size': np.random.choice(['Small', 'Medium', 'Large'], size),
+            'remote_work': np.random.choice([True, False], size, p=[0.4, 0.6]),
+            'skills_required': [np.random.choice(['Python', 'SQL', 'AWS', 'Machine Learning', 'React', 'Java'], 
+                                               np.random.randint(2, 5)) for _ in range(size)]
+        }
+        
+        self.data = pd.DataFrame(data)
+        return self.data
+    
+    def load_data(self, file_path):
+        """Load data from CSV file"""
+        self.data = pd.read_csv(file_path)
+        return self.data
+    
+    def analyze_trends(self):
+        """Comprehensive trend analysis"""
+        if self.data is None:
+            raise ValueError("No data loaded. Please generate sample data or load from file.")
+        
+        trends = {}
+        
+        # 1. Salary trends by job title
+        trends['salary_by_title'] = self.data.groupby('job_title')['salary'].agg(['mean', 'median', 'count']).round(2)
+        
+        # 2. Industry distribution
+        trends['industry_distribution'] = self.data['industry'].value_counts()
+        
+        # 3. Location analysis
+        trends['location_analysis'] = self.data.groupby('location')['salary'].agg(['mean', 'count']).round(2)
+        
+        # 4. Remote work trends
+        trends['remote_work_trends'] = self.data['remote_work'].value_counts()
+        
+        # 5. Experience vs Salary correlation
+        trends['exp_salary_corr'] = self.data[['experience_required', 'salary']].corr().iloc[0,1]
+        
+        # 6. Monthly job posting trends
+        self.data['month_year'] = self.data['job_post_date'].dt.to_period('M')
+        trends['monthly_postings'] = self.data.groupby('month_year').size()
+        
+        self.trend_results = trends
+        return trends
+    
+    def visualize_trends(self):
+        """Create comprehensive visualizations"""
+        if not self.trend_results:
+            self.analyze_trends()
+        
+        fig, axes = plt.subplots(2, 3, figsize=(20, 12))
+        fig.suptitle('Job Market Trends Analysis', fontsize=16, fontweight='bold')
+        
+        # 1. Salary distribution by job title
+        self.data.boxplot(column='salary', by='job_title', ax=axes[0,0])
+        axes[0,0].set_title('Salary Distribution by Job Title')
+        axes[0,0].tick_params(axis='x', rotation=45)
+        
+        # 2. Industry distribution
+        self.trend_results['industry_distribution'].plot(kind='bar', ax=axes[0,1])
+        axes[0,1].set_title('Job Distribution by Industry')
+        axes[0,1].tick_params(axis='x', rotation=45)
+        
+        # 3. Location analysis
+        self.trend_results['location_analysis']['mean'].plot(kind='bar', ax=axes[0,2])
+        axes[0,2].set_title('Average Salary by Location')
+        axes[0,2].tick_params(axis='x', rotation=45)
+        
+        # 4. Remote work distribution
+        self.trend_results['remote_work_trends'].plot(kind='pie', ax=axes[1,0], autopct='%1.1f%%')
+        axes[1,0].set_title('Remote Work Distribution')
+        
+        # 5. Experience vs Salary scatter plot
+        axes[1,1].scatter(self.data['experience_required'], self.data['salary'], alpha=0.6)
+        axes[1,1].set_xlabel('Experience Required (years)')
+        axes[1,1].set_ylabel('Salary ($)')
+        axes[1,1].set_title(f'Experience vs Salary (Corr: {self.trend_results["exp_salary_corr"]:.2f})')
+        
+        # 6. Monthly job postings trend
+        self.trend_results['monthly_postings'].plot(ax=axes[1,2])
+        axes[1,2].set_title('Monthly Job Postings Trend')
+        axes[1,2].tick_params(axis='x', rotation=45)
+        
+        plt.tight_layout()
+        plt.savefig('job_market_trends.png', dpi=300, bbox_inches='tight')
+        plt.show()
+    
+    def predict_salary(self, features=None):
+        """Simple salary prediction model"""
+        if features is None:
+            features = ['experience_required']
+        
+        # Prepare data for modeling
+        model_data = self.data.copy()
+        
+        # Encode categorical variables if needed
+        categorical_cols = model_data.select_dtypes(include=['object']).columns
+        for col in categorical_cols:
+            if col in features:
+                le = LabelEncoder()
+                model_data[col] = le.fit_transform(model_data[col])
+        
+        X = model_data[features]
+        y = model_data['salary']
+        
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+        
+        model = LinearRegression()
+        model.fit(X_train, y_train)
+        
+        score = model.score(X_test, y_test)
+        
+        return model, score
+    
+    def generate_report(self):
+        """Generate comprehensive analysis report"""
+        report = {
+            'summary_statistics': self.data.describe(),
+            'top_paying_jobs': self.trend_results['salary_by_title'].sort_values('mean', ascending=False).head(),
+            'most_demand_industries': self.trend_results['industry_distribution'].head(),
+            'remote_work_percentage': (self.trend_results['remote_work_trends'][True] / 
+                                     self.trend_results['remote_work_trends'].sum() * 100),
+            'correlation_analysis': {
+                'experience_salary_correlation': self.trend_results['exp_salary_corr']
+            }
+        }
+        
+        return report
+
+# Example usage
+if _name_ == "_main_":
+    # Initialize analyzer
+    analyzer = JobMarketAnalyzer()
+    
+    # Generate sample data
+    print("Generating sample employment data...")
+    data = analyzer.generate_sample_data(1000)
+    print(f"Generated {len(data)} job records")
+    
+    # Analyze trends
+    print("\nAnalyzing job market trends...")
+    trends = analyzer.analyze_trends()
+    
+    # Visualize results
+    print("Creating visualizations...")
+    analyzer.visualize_trends()
+    
+    # Generate report
+    print("Generating analysis report...")
+    report = analyzer.generate_report()
+    
+    # Print key insights
+    print("\n" + "="*50)
+    print("KEY INSIGHTS")
+    print("="*50)
+    print(f"Top paying jobs:\n{report['top_paying_jobs']}")
+    print(f"\nMost in-demand industries:\n{report['most_demand_industries'].head()}")
+    print(f"\nRemote work percentage: {report['remote_work_percentage']:.1f}%")
+    print(f"Experience-Salary correlation: {report['correlation_analysis']['experience_salary_correlation']:.2f}")
+  
+              
